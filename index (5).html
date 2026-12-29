@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Una carta para ti</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#070305;color:#e9dccb;font-family:Georgia,serif;min-height:100vh;overflow-x:hidden}
+  #fondo{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  main{position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+
+  #sobre{position:relative;width:min(320px,85vw);aspect-ratio:3/2;background:#8d7b68;border:0;cursor:pointer;perspective:800px;transition:transform .3s}
+  #sobre:hover{transform:scale(1.03)}
+  .tapa,.frente{position:absolute;inset:0}
+  .frente{background:linear-gradient(#a8957f,#7e6c59);clip-path:polygon(0 0,50% 58%,100% 0,100% 100%,0 100%);z-index:2}
+  .tapa{background:#9c8973;clip-path:polygon(0 0,100% 0,50% 60%);transform-origin:top;transition:transform 1s;z-index:3}
+  .sello{position:absolute;top:42%;left:0;right:0;z-index:4;font-size:54px;color:#a3132f;transition:opacity .4s}
+  .abierto .tapa{transform:rotateX(180deg);z-index:1}
+  .abierto .sello{opacity:0}
+  #pista{position:absolute;top:calc(100% + 18px);left:0;right:0;color:#e9dccb;font:italic 17px Georgia,serif}
+
+  #escena{display:none;gap:24px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%}
+  #rosa{width:min(440px,92vw);aspect-ratio:4/5}
+  #carta{width:min(360px,90vw);min-height:300px;background:#efe6d6;color:#3a2a22;padding:32px 28px;border-radius:3px;box-shadow:0 0 50px #a3132f55;font-size:19px;line-height:1.7;white-space:pre-wrap;animation:subir 1.2s both}
+  @keyframes subir{from{opacity:0;transform:translateY(60px)}}
+</style>
+</head>
+<body>
+<canvas id="fondo"></canvas>
+<main>
+  <button id="sobre" aria-label="Abrir la carta">
+    <span class="tapa"></span><span class="frente"></span><span class="sello">♥</span>
+    <span id="pista">Toca para abrir</span>
+  </button>
+  <section id="escena">
+    <canvas id="rosa" width="880" height="1100" aria-label="Rosa animada"></canvas>
+    <article id="carta"></article>
+  </section>
+</main>
+
+<script>
+// ✏️ CAMBIA AQUÍ EL TEXTO DE TU CARTA
+const MENSAJE = `Hola,
+
+Quise regalarte una flor que no se marchite.
+
+Cada punto de esta rosa es una razón para recordarte lo especial que eres.
+
+Con cariño,
+Joel`;
+
+const $ = id => document.getElementById(id);
+const azar = (a,b) => a + Math.random()*(b-a);
+
+// ---------- Rosa hecha de puntos ----------
+const rosa = $('rosa'), r = rosa.getContext('2d');
+const puntos = [];
+function punto(x,y,color,z,orden){
+  puntos.push({x,y,color,z,orden,ox:azar(0,880),oy:azar(0,1100)});
+}
+// Tallo
+for(let i=0;i<1400;i++){
+  const t = Math.random();
+  punto(440+Math.sin(t*3)*18+azar(-7,7), 420+t*640, `hsl(130,35%,${azar(16,30)}%)`, -900, t*.3);
+}
+// Hojas
+[[-1,760],[1,860]].forEach(([lado,base])=>{
+  for(let i=0;i<1100;i++){
+    const u = Math.random(), v = azar(-1,1), ancho = Math.sin(u*Math.PI)*60;
+    punto(450+lado*u*200, base-u*70+v*ancho, `hsl(125,38%,${Math.abs(v)<.07?42:azar(14,29)}%)`, -800, .3+u*.2);
+  }
+});
+// Pétalos: cada uno gira con el ángulo áureo
+const TOTAL = 26;
+for(let k=0;k<TOTAL;k++){
+  const t = k/(TOTAL-1);
+  for(let i=0;i<330;i++){
+    const u = Math.sqrt(Math.random()), v = azar(-1,1);
+    const ang = k*2.39996 + v*(.9+.2*t);
+    const radio = (30+190*t) * (.35+.65*Math.sin(u*Math.PI/2));
+    const alto = u*(1-.22*v*v*v*v) * (175-95*t);
+    const x = Math.cos(ang)*radio, z = Math.sin(ang)*radio;
+    const borde = u>.93 || Math.abs(v)>.94;
+    const luz = borde ? 52 : 13 + u*25 + z/25;
+    punto(440+x, 420 - alto + z*.42 + t*45, `hsl(${347+azar(-4,4)},78%,${luz}%)`, z, .45+(1-t)*.55);
+  }
+}
+puntos.sort((a,b)=>a.z-b.z);
+
+let inicio;
+function dibujarRosa(ahora){
+  inicio ??= ahora;
+  const s = (ahora-inicio)/1000;
+  r.clearRect(0,0,880,1100);
+  for(const p of puntos){
+    let a = Math.min(1,Math.max(0,(s-p.orden*3)/1.8));
+    a = 1-Math.pow(1-a,3);
+    r.globalAlpha = a;
+    r.fillStyle = p.color;
+    const vaiven = Math.sin(s*1.2)*(1100-p.y)*.008;
+    r.fillRect(p.ox+(p.x-p.ox)*a+vaiven, p.oy+(p.y-p.oy)*a, 4, 4);
+  }
+  requestAnimationFrame(dibujarRosa);
+}
+
+// ---------- Pétalos cayendo ----------
+const fondo = $('fondo'), f = fondo.getContext('2d');
+const petalos = Array.from({length:45},()=>({x:Math.random(),y:Math.random(),t:azar(3,8),v:azar(.0004,.0015),g:azar(0,6)}));
+function caer(){
+  if(fondo.width!==innerWidth || fondo.height!==innerHeight){fondo.width=innerWidth;fondo.height=innerHeight;}
+  f.clearRect(0,0,fondo.width,fondo.height);
+  f.fillStyle='#8f1029aa';
+  for(const p of petalos){
+    p.y=(p.y+p.v)%1; p.g+=.02;
+    f.beginPath();
+    f.ellipse(p.x*fondo.width+Math.sin(p.g)*20, p.y*fondo.height, p.t, p.t*.55, p.g, 0, 7);
+    f.fill();
+  }
+  requestAnimationFrame(caer);
+}
+caer();
+
+// ---------- Abrir el sobre y escribir ----------
+function escribir(i=0){
+  $('carta').textContent = MENSAJE.slice(0,i);
+  if(i<MENSAJE.length) setTimeout(()=>escribir(i+1), 55);
+}
+$('sobre').onclick = () => {
+  $('sobre').onclick = null;
+  $('sobre').classList.add('abierto');
+  $('pista').textContent = '';
+  setTimeout(()=>{
+    $('sobre').style.display='none';
+    $('escena').style.display='flex';
+    requestAnimationFrame(dibujarRosa);
+    setTimeout(escribir, 2500);
+  }, 1400);
+};
+</script>
+</body>
+</html>
